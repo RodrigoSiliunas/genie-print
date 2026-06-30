@@ -158,6 +158,21 @@ def test_process_silent_when_file_vanishes_during_wait(
     warning.assert_not_called()
 
 
+def test_process_swallows_unexpected_errors(
+    watch_dir, fake_transport, make_image_factory, mocker
+):
+    """An unexpected exception while processing one image must NOT propagate —
+    it would kill the watchdog dispatch thread and silently freeze the watcher.
+    It should be surfaced and turned into a False return instead."""
+    proc = ImageProcessor(watch_dir, fake_transport)
+    src = make_image_factory("boom.png", b"abc")
+    mocker.patch("imgwatcher.processor.wait_for_stable", return_value=True)
+    mocker.patch.object(proc, "rename", side_effect=RuntimeError("boom"))
+    error = mocker.patch("imgwatcher.processor.display.error")
+    assert proc.process(src) is False  # no exception escapes
+    error.assert_called_once()
+
+
 def test_process_warns_when_file_persists_but_doesnt_stabilize(
     watch_dir, fake_transport, make_image_factory, mocker
 ):

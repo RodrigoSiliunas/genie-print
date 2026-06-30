@@ -92,6 +92,17 @@ class ImageProcessor:
             return target
 
     def process(self, src: Path) -> bool:
+        """Guarded entry point. Any unexpected error processing one image is
+        surfaced and swallowed — it must never propagate, or it would kill the
+        watchdog dispatch thread (and silently freeze the whole watcher)."""
+        try:
+            return self._process(Path(src))
+        except Exception as exc:  # last line of defense for the watcher thread
+            log.exception("unexpected error processing %s", src)
+            display.error(f"Erro inesperado processando {Path(src).name}: {exc}")
+            return False
+
+    def _process(self, src: Path) -> bool:
         """Full pipeline: wait silently for the file to stabilize, then announce
         + rename + upload + spotlight remote path. Transient events (snipping
         tools that briefly create and replace files) produce no output."""

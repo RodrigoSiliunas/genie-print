@@ -68,6 +68,40 @@ def detect_color() -> bool:
     return sys.stderr.isatty()
 
 
+# Windows console input-mode flags (see SetConsoleMode docs). Clearing
+# QUICK_EDIT stops a click/selection in the window from pausing the program;
+# EXTENDED_FLAGS must be set for the QuickEdit bit change to take effect.
+_STD_INPUT_HANDLE = -10
+_ENABLE_EXTENDED_FLAGS = 0x0080
+_ENABLE_QUICK_EDIT_MODE = 0x0040
+
+
+def _quickedit_off(mode: int) -> int:
+    """Pure: same console-input mode with QuickEdit cleared, extended flags set."""
+    return (mode | _ENABLE_EXTENDED_FLAGS) & ~_ENABLE_QUICK_EDIT_MODE
+
+
+def disable_quickedit() -> None:
+    """Stop Windows console QuickEdit from freezing the watcher. In QuickEdit
+    mode, clicking or selecting text in the window enters selection mode, which
+    blocks every write to the console — hanging the main loop, the folder
+    watcher, and the clipboard poller all at once. No-op off Windows or when
+    stdin isn't a real console (piped/redirected)."""
+    if sys.platform != "win32":
+        return
+    try:
+        import ctypes
+
+        kernel32 = ctypes.windll.kernel32
+        handle = kernel32.GetStdHandle(_STD_INPUT_HANDLE)
+        mode = ctypes.c_uint32()
+        if not kernel32.GetConsoleMode(handle, ctypes.byref(mode)):
+            return
+        kernel32.SetConsoleMode(handle, _quickedit_off(mode.value))
+    except Exception:  # never let a console tweak break startup
+        pass
+
+
 def set_color(enabled: bool) -> None:
     global _color_enabled
     _color_enabled = enabled

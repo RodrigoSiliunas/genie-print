@@ -40,6 +40,19 @@ def test_polling_detects_new_file(watch_dir, fake_transport, make_image_factory,
     assert "Image #1.png" in fake_transport.uploaded
 
 
+def test_start_observer_is_alive_and_stoppable(watch_dir, fake_transport):
+    if not watcher.WATCHDOG_AVAILABLE:
+        pytest.skip("watchdog not installed")
+    proc = ImageProcessor(watch_dir, fake_transport)
+    observer = watcher._start_observer(proc)
+    try:
+        assert observer.is_alive()
+    finally:
+        observer.stop()
+        observer.join()
+    assert not observer.is_alive()
+
+
 def test_handler_calls_process_for_image(watch_dir, fake_transport, make_image_factory):
     if not watcher.WATCHDOG_AVAILABLE:
         pytest.skip("watchdog not installed")

@@ -68,6 +68,7 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
 
     args = build_parser().parse_args(actual_argv)
     logging_setup.configure(verbose=args.verbose)
+    display.disable_quickedit()  # otherwise a click in the window freezes everything
 
     display.set_color(False if args.no_color else display.detect_color())
     display.set_clipboard(not args.no_clipboard)

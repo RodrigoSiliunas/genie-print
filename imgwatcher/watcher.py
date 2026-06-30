@@ -39,17 +39,31 @@ class _Handler(FileSystemEventHandler):
         self.processor.process(path)
 
 
+def _start_observer(processor: ImageProcessor):
+    observer = Observer()
+    observer.schedule(_Handler(processor), str(processor.watch_dir), recursive=False)
+    observer.start()
+    return observer
+
+
 def run_watchdog(processor: ImageProcessor) -> None:
     if not WATCHDOG_AVAILABLE:
         raise RuntimeError("watchdog nao disponivel")
-    handler = _Handler(processor)
-    observer = Observer()
-    observer.schedule(handler, str(processor.watch_dir), recursive=False)
-    observer.start()
+    observer = _start_observer(processor)
     display.ready_watching(str(processor.watch_dir))
     try:
         while True:
             time.sleep(1)
+            if not observer.is_alive():
+                # ponytail: tight restart, no backoff/cap — if the OS watch
+                # dies repeatedly the once-per-second warning makes it visible.
+                display.warning("Watcher caiu, reiniciando...")
+                try:
+                    observer.stop()
+                    observer.join()
+                except Exception:
+                    pass
+                observer = _start_observer(processor)
     except KeyboardInterrupt:
         pass
     finally:

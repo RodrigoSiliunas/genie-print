@@ -77,6 +77,19 @@ def test_sync_summary_clipboard_gets_at_prefix(mocker):
     fake.copy.assert_called_once_with("@/root/foo/b.png")
 
 
+def test_quickedit_off_clears_quickedit_keeps_other_bits():
+    # echo (0x01) + quickedit (0x40) on, extended (0x80) off
+    out = display._quickedit_off(0x0001 | 0x0040)
+    assert not (out & 0x0040)  # QuickEdit cleared
+    assert out & 0x0080  # extended flags set (required for the change to apply)
+    assert out & 0x0001  # unrelated bit preserved
+
+
+def test_disable_quickedit_noop_off_windows(mocker):
+    mocker.patch("imgwatcher.display.sys.platform", "linux")
+    display.disable_quickedit()  # must not raise
+
+
 def test_cli_no_clipboard_disables_it(tmp_path, mocker):
     from imgwatcher import cli
 
