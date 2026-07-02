@@ -5,6 +5,10 @@ a small set of questions (with sensible defaults remembered from the
 previous run), builds an argv-style list, and hands it to `cli.main` so
 every existing flag, log, and path is reused. Persists answers to
 `.imgwatcher-wizard.json` in the current directory.
+
+The same file also holds `last_run`, a canonical argv snapshot written by
+`cli.main` after every successful parse. It powers `--again` and the
+"Repetir última execução?" shortcut offered before the questions.
 """
 
 from __future__ import annotations
@@ -45,7 +49,8 @@ def _load_state() -> dict:
     if not STATE_FILE.exists():
         return {}
     try:
-        return json.loads(STATE_FILE.read_text(encoding="utf-8"))
+        # utf-8-sig: tolerate the BOM that Notepad/PowerShell prepend on save
+        return json.loads(STATE_FILE.read_text(encoding="utf-8-sig"))
     except (OSError, json.JSONDecodeError):
         return {}
 
@@ -58,6 +63,29 @@ def _save_state(state: dict) -> None:
         )
     except OSError:
         pass
+
+
+def load_last_run() -> Optional[list[str]]:
+    """Saved argv of the last run, or None if absent/corrupt/wrong shape.
+
+    Shape validation doubles as versioning: anything that is not a list of
+    strings carrying --host and --dest (each followed by a value) is treated
+    as "no previous run" — self-healed by the next successful run.
+    """
+    argv = _load_state().get("last_run")
+    if not isinstance(argv, list) or not all(isinstance(a, str) for a in argv):
+        return None
+    for flag in ("--host", "--dest"):
+        if flag not in argv[:-1]:  # must exist and must not be the last token
+            return None
+    return argv
+
+
+def save_last_run(argv: list[str]) -> None:
+    """Best-effort snapshot write; preserves the wizard's own keys."""
+    state = _load_state()
+    state["last_run"] = list(argv)
+    _save_state(state)
 
 
 def _write(line: str = "") -> None:
@@ -123,6 +151,22 @@ def _choice(
         )
 
 
+def _describe_last_run(argv: list[str]) -> str:
+    """One-line human summary of a saved argv: host → dest · modo [· dry-run]."""
+    host = argv[argv.index("--host") + 1]
+    dest = argv[argv.index("--dest") + 1]
+    if "--sync" in argv:
+        mode = MODE_OPTIONS[2][0]
+    elif "--clipboard" in argv:
+        mode = MODE_OPTIONS[0][0]
+    else:
+        mode = MODE_OPTIONS[1][0]
+    summary = f"{host} → {dest} · {mode}"
+    if "--dry-run" in argv:
+        summary += " · dry-run"
+    return summary
+
+
 def run_wizard(reader: Optional[Callable[[str], str]] = None) -> Optional[list[str]]:
     """Returns argv-style list of args, or None if user cancelled."""
     reader = reader or input
@@ -140,6 +184,16 @@ def _run_wizard_inner(reader: Callable[[str], str]) -> Optional[list[str]]:
     state = _load_state()
 
     display.banner()
+
+    last_run = load_last_run()
+    if last_run is not None:
+        _write("   " + display.c("🔁  Última execução: ", display.BOLD)
+               + display.c(_describe_last_run(last_run), display.CYAN))
+        if _yesno(reader, "Repetir última execução?", default=True):
+            # cli.main resolves --again; --no-banner because we just showed it.
+            return ["--again", "--no-banner"]
+        _write()
+
     _write(
         "   "
         + display.c("Bem-vindo ao Genie Print!", display.BOLD, display.BRIGHT_CYAN)
@@ -187,7 +241,7 @@ def _run_wizard_inner(reader: Callable[[str], str]) -> Optional[list[str]]:
         _write(display.c("   Cancelado.", display.BRIGHT_RED))
         return None
 
-    _save_state(
+    state.update(
         {
             "host": host,
             "dest": dest,
@@ -196,6 +250,7 @@ def _run_wizard_inner(reader: Callable[[str], str]) -> Optional[list[str]]:
             "dry_run": dry_run,
         }
     )
+    _save_state(state)  # update, not replace: keeps last_run intact
 
     _write()
     return argv

@@ -10,6 +10,3 @@ WATCHER_DEST="//path//to//remote//screenshots"
 
 # Pasta local para monitorar
 WATCHER_LOCAL_DIR="Images"
-
-# Extensões de imagem suportadas (separadas por espaço)
-IMAGE_EXTENSIONS=".png .jpg .jpeg .gif .bmp .webp .tiff .svg"

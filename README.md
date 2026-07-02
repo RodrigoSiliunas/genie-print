@@ -106,7 +106,7 @@ Rode `genie-print.bat` (ou `.sh`). Aparece o banner e o wizard pergunta:
    Confirmar e iniciar? [S/n] › 
 ```
 
-Aperte Enter pra aceitar defaults ou digite valores. Da próxima vez ele lembra tudo via `.imgwatcher-wizard.json`.
+Aperte Enter pra aceitar defaults ou digite valores. Da próxima vez ele lembra tudo via `.imgwatcher-wizard.json` — e oferece `Repetir última execução? [S/n]` logo de cara: um Enter e pronto.
 
 ### 2. Tira um print
 
@@ -208,9 +208,23 @@ Pra desligar completamente, use `--no-agents-md` ou responda "n" no wizard.
 | `--no-color` | Desliga cores ANSI |
 | `--no-banner` | Não imprime o banner ASCII |
 | `--verbose` | Log em nível DEBUG |
+| `--again` | Repete a última execução com as mesmas opções |
 | `--help` | Mostra ajuda |
 
 Sem nenhum argumento, o wizard interativo é disparado.
+
+### Repetindo a última execução
+
+Toda execução bem-sucedida salva um snapshot das opções (host, destino, pasta, modo, dry-run...) no `.imgwatcher-wizard.json`. Para repetir:
+
+```bash
+./genie-print.sh --again              # repete tudo igual
+./genie-print.sh --again --dest //outro//path   # flags explícitas sobrescrevem as salvas
+```
+
+Sem argumentos, o wizard oferece o mesmo atalho como primeira pergunta (`Repetir última execução? [S/n]`).
+
+Limitação: flags booleanas salvas (`--sync`, `--dry-run`...) não podem ser *desligadas* por cima do `--again` — para mudar de modo, rode sem `--again` ou responda "n" no wizard.
 
 ## Linux / macOS
 

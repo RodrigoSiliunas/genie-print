@@ -18,11 +18,10 @@ imgwatcher/         # the actual package
   processor.py      # numbering, rename, wait-for-stable, threading.Lock
   transport.py      # SCPTransport: shlex.quoted ssh/scp wrappers
   watcher.py        # WatchdogWatcher + PollingWatcher, share one processor
-  sync.py           # bulk uploader with batched exists-check + conflict prompts
+  sync.py           # bulk uploader: one batched list_remote() + conflict prompts
 image_watcher.py    # 3-line shim into imgwatcher.cli.main (back-compat entry)
 tests/              # pytest suite (unit + opt-in live)
-start_watcher.sh    # bash wrapper sourcing config.sh, watcher mode
-sync_images.sh      # bash wrapper sourcing config.sh, sync mode
+genie-print.sh      # launcher: bootstraps the venv, then opens the wizard (passes through flags)
 config.example.sh   # copy to config.sh and edit
 ```
 
@@ -50,15 +49,16 @@ $env:RUN_LIVE_TESTS = "1"; .\.venv\Scripts\python.exe -m pytest -m live  # real 
 .\.venv\Scripts\python.exe -m pytest tests/test_processor.py::test_next_number_with_gap  # single test
 ```
 
-`start_watcher.sh` and `sync_images.sh` still work in Git Bash but assume `python` resolves to a working interpreter (which it does not, on this machine, in plain PowerShell — use the venv path explicitly).
+`genie-print.sh` works in Git Bash: it bootstraps the venv on first run (via `uv` or `python3`), then runs `image_watcher.py` with any flags you pass through.
 
 ## Architecture
 
 - **One processor, two watcher modes.** `ImageProcessor` owns numbering, renaming, the stability wait, and a `threading.Lock` around scan+rename to prevent two concurrent screenshots from getting the same number. Both `run_watchdog` and `run_polling` in `watcher.py` call `processor.process(path)` — there is no longer duplicated rename/upload code.
 - **Numbering** is regex-derived (`Image #(\d+)`) — no persistent counter. Deleting `Image #5.png` after others exist will renumber the next file to 5. (Captured as a known follow-up in the plan, not in scope here.)
-- **Transport (`SCPTransport`)** is the only place that shells out. `upload` uses `["scp", src, "host:dest"]` (argv form — safe). `exists` and `list_remote` send remote commands through `ssh` and **must** pass any path through `shlex.quote` because ssh evaluates the remote command in a shell. The exists-check is now `test -f <quoted> && echo exists || echo missing`; the list call is `ls -1 -- <quoted>`. Do not interpolate raw paths.
-- **`sync.run`** does one batched `list_remote()` upfront and checks membership in-process — was N round-trips, is now 1. Conflict prompt supports `S`/`I`/`T`/`N`/`A` (skip-all is now reachable).
-- **Logging.** `logging_setup.configure` calls `sys.stderr.reconfigure(errors="replace")` instead of replacing the stream — necessary because the older approach (wrapping `stderr.buffer` in a fresh `TextIOWrapper`) breaks pytest's capture and the global `print` infrastructure.
+- **Transport (`SCPTransport`)** is the only place that shells out. `upload` uses `["scp", src, "host:dest"]` (argv form — safe). `list_remote` sends a remote command through `ssh` and **must** pass any path through `shlex.quote` because ssh evaluates the remote command in a shell; the list call is `ls -1 -- <quoted>`. Do not interpolate raw paths.
+- **`sync.run`** does one batched `list_remote()` upfront and checks membership in-process — was N round-trips, is now 1. Each conflict-free file goes through `transport.upload` (same hardened `scp` path as the watcher — no separate uploader). Conflict prompt supports `S`/`I`/`T`/`N`/`A` (skip-all is now reachable).
+- **Logging.** `logging_setup.configure` calls `sys.stderr.reconfigure(errors="replace")` instead of replacing the stream — necessary because the older approach (wrapping `stderr.buffer` in a fresh `TextIOWrapper`) breaks pytest's capture and the global `print` infrastructure. `cli.main` calls it twice: once before the wizard/`--again` handling (so emoji printed pre-parse survive cp1252 consoles) and again after parse with `--verbose` resolved.
+- **Repeat-last-run (`--again`).** `cli.main` writes a canonical argv snapshot (`last_run` key in `.imgwatcher-wizard.json`, owned by `wizard.py`) after every successful parse. `--again` prepends the saved argv before `parse_args`; explicit flags win because argparse is last-wins. The wizard offers the same shortcut by returning `["--again", "--no-banner"]`.
 
 ## Gotchas
 
@@ -71,5 +71,5 @@ $env:RUN_LIVE_TESTS = "1"; .\.venv\Scripts\python.exe -m pytest -m live  # real 
 ## When extending
 
 - Bug fix → write a failing test first under `tests/`, then fix. The suite is fast (~2 s without live).
-- New flag → add to `cli.build_parser`; plumb through `cli.main`; cover with `tests/test_cli.py`.
+- New flag → add to `cli.build_parser`; plumb through `cli.main`; cover with `tests/test_cli.py`. If the flag should be replayed by `--again`, add it to `_SNAPSHOT_FLAGS` in `cli.py`.
 - New transport (e.g. sftp) → add a class in `transport.py` with the same `upload/exists/list_remote` shape; everything above the transport stays unchanged. Out of scope for this iteration.

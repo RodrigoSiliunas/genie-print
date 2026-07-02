@@ -11,6 +11,12 @@ import pytest
 from imgwatcher.transport import SCPTransport
 
 
+@pytest.fixture(autouse=True)
+def _isolate_cwd(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    """cli.main persists .imgwatcher-wizard.json in the cwd; keep tests out of the repo."""
+    monkeypatch.chdir(tmp_path)
+
+
 @pytest.fixture
 def watch_dir(tmp_path: Path) -> Path:
     return tmp_path

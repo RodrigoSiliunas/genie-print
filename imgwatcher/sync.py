@@ -3,12 +3,11 @@
 from __future__ import annotations
 
 import logging
-import subprocess
 from pathlib import Path
 from typing import Callable, Optional
 
 from . import display
-from .config import IMAGE_EXTENSIONS, SCP_TIMEOUT_SECONDS
+from .config import IMAGE_EXTENSIONS
 from .transport import SCPTransport
 
 log = logging.getLogger(__name__)
@@ -96,33 +95,10 @@ def run(
             display.sync_line("⏭️ ", f"{path.name} (ignorado)", color=display.GRAY)
             continue
 
-        if _upload_one(path, transport):
+        if transport.upload(path):
             uploaded_paths.append(f"{transport.dest_dir}/{path.name}")
             display.sync_line("✅", path.name, color=display.BRIGHT_CYAN)
         else:
             display.sync_line("❌", path.name, color=display.BRIGHT_RED)
 
     display.sync_summary(uploaded_paths, skipped, transport.host, transport.dry_run)
-
-
-def _upload_one(path: Path, transport: SCPTransport) -> bool:
-    """Used by sync.run; calls transport.upload but logs at sync's indent style."""
-    if transport.dry_run:
-        return True
-    try:
-        result = subprocess.run(
-            ["scp", str(path), f"{transport.host}:{transport.dest_dir}"],
-            capture_output=True,
-            text=True,
-            timeout=SCP_TIMEOUT_SECONDS,
-        )
-    except subprocess.TimeoutExpired:
-        log.debug("scp timeout for %s", path.name)
-        return False
-    except OSError as exc:
-        log.debug("scp os error for %s: %s", path.name, exc)
-        return False
-    if result.returncode == 0:
-        return True
-    log.debug("scp non-zero for %s: %s", path.name, result.stderr.strip())
-    return False

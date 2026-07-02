@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import json
 from pathlib import Path
 from typing import Iterator
 
@@ -106,6 +107,64 @@ def test_wizard_invalid_choice_reprompts(tmp_path, monkeypatch):
     assert argv is not None
     assert "--clipboard" not in argv
     assert "--sync" not in argv
+
+
+def test_load_last_run_rejects_bad_shapes(tmp_path, monkeypatch):
+    monkeypatch.chdir(tmp_path)
+    state_file = Path(".imgwatcher-wizard.json")
+
+    assert wizard.load_last_run() is None  # no file at all
+    state_file.write_text(json.dumps({"last_run": {"foo": 1}}), encoding="utf-8")
+    assert wizard.load_last_run() is None  # not a list
+    state_file.write_text(
+        json.dumps({"last_run": ["--host", 5, "--dest", "/d"]}), encoding="utf-8"
+    )
+    assert wizard.load_last_run() is None  # non-string item
+    state_file.write_text(json.dumps({"last_run": ["--host", "h"]}), encoding="utf-8")
+    assert wizard.load_last_run() is None  # missing --dest
+    state_file.write_text(
+        json.dumps({"last_run": ["--host", "h", "--dest"]}), encoding="utf-8"
+    )
+    assert wizard.load_last_run() is None  # --dest without a value
+    state_file.write_text(
+        json.dumps({"last_run": ["--host", "h", "--dest", "/d"]}), encoding="utf-8"
+    )
+    assert wizard.load_last_run() == ["--host", "h", "--dest", "/d"]
+
+
+def test_load_last_run_tolerates_utf8_bom(tmp_path, monkeypatch):
+    # Notepad and PowerShell 5.1 write UTF-8 with a BOM; state must survive that.
+    monkeypatch.chdir(tmp_path)
+    payload = json.dumps({"last_run": ["--host", "h", "--dest", "/d"]})
+    Path(".imgwatcher-wizard.json").write_bytes(b"\xef\xbb\xbf" + payload.encode("utf-8"))
+    assert wizard.load_last_run() == ["--host", "h", "--dest", "/d"]
+
+
+def test_wizard_offers_repeat_when_last_run_exists(tmp_path, monkeypatch):
+    monkeypatch.chdir(tmp_path)
+    Path(".imgwatcher-wizard.json").write_text(
+        json.dumps({"last_run": ["--host", "h", "--dest", "/d", "--sync"]}),
+        encoding="utf-8",
+    )
+    # Single Enter accepts the [S/n] repeat prompt; no other question may be asked.
+    reader = _reader_from([""])
+    argv = wizard.run_wizard(reader=reader)
+    assert argv == ["--again", "--no-banner"]
+
+
+def test_wizard_repeat_declined_falls_through(tmp_path, monkeypatch):
+    monkeypatch.chdir(tmp_path)
+    Path(".imgwatcher-wizard.json").write_text(
+        json.dumps({"last_run": ["--host", "h", "--dest", "/d"]}),
+        encoding="utf-8",
+    )
+    # "n" declines the repeat, then the normal 4-step flow runs unchanged.
+    reader = _reader_from(["n", "", "", "", "", "", ""])
+    argv = wizard.run_wizard(reader=reader)
+    assert argv is not None
+    assert "--again" not in argv
+    # "n" must be eaten by the repeat prompt, not become the host answer.
+    assert argv[argv.index("--host") + 1] == wizard.DEFAULT_HOST
 
 
 def test_cli_empty_argv_invokes_wizard(tmp_path, monkeypatch, mocker):

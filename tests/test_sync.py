@@ -30,7 +30,7 @@ def _ok(stdout: str = "", stderr: str = "", returncode: int = 0) -> SimpleNamesp
 def test_sync_dry_run_no_subprocess(watch_dir, make_image_factory, mocker):
     make_image_factory("a.png")
     make_image_factory("b.png")
-    run = mocker.patch("imgwatcher.sync.subprocess.run")
+    run = mocker.patch("imgwatcher.transport._run")
     list_remote = mocker.patch.object(SCPTransport, "list_remote")
     t = SCPTransport(host="h", dest_dir="/d", dry_run=True)
     sync.run(watch_dir, t)
@@ -49,7 +49,7 @@ def test_sync_uploads_all_when_no_conflict(watch_dir, make_image_factory, mocker
     make_image_factory("a.png")
     make_image_factory("b.png")
     mocker.patch.object(SCPTransport, "list_remote", return_value=set())
-    run = mocker.patch("imgwatcher.sync.subprocess.run", return_value=_ok())
+    run = mocker.patch("imgwatcher.transport._run", return_value=_ok())
     t = SCPTransport(host="h", dest_dir="/d")
     sync.run(watch_dir, t)
     assert run.call_count == 2
@@ -59,7 +59,7 @@ def test_sync_overwrite_decision_per_file(watch_dir, make_image_factory, mocker)
     make_image_factory("a.png")
     make_image_factory("b.png")
     mocker.patch.object(SCPTransport, "list_remote", return_value={"a.png", "b.png"})
-    run = mocker.patch("imgwatcher.sync.subprocess.run", return_value=_ok())
+    run = mocker.patch("imgwatcher.transport._run", return_value=_ok())
     t = SCPTransport(host="h", dest_dir="/d")
     sync.run(watch_dir, t, reader=ScriptedReader(["s", "i"]))
     assert run.call_count == 1
@@ -72,7 +72,7 @@ def test_sync_overwrite_all_only_prompts_once(watch_dir, make_image_factory, moc
     mocker.patch.object(
         SCPTransport, "list_remote", return_value={"a.png", "b.png", "c.png"}
     )
-    run = mocker.patch("imgwatcher.sync.subprocess.run", return_value=_ok())
+    run = mocker.patch("imgwatcher.transport._run", return_value=_ok())
     reader = ScriptedReader(["t"])
     t = SCPTransport(host="h", dest_dir="/d")
     sync.run(watch_dir, t, reader=reader)
@@ -87,7 +87,7 @@ def test_sync_skip_all_only_prompts_once(watch_dir, make_image_factory, mocker):
     mocker.patch.object(
         SCPTransport, "list_remote", return_value={"a.png", "b.png", "c.png"}
     )
-    run = mocker.patch("imgwatcher.sync.subprocess.run", return_value=_ok())
+    run = mocker.patch("imgwatcher.transport._run", return_value=_ok())
     reader = ScriptedReader(["n"])
     sync.run(watch_dir, SCPTransport(host="h", dest_dir="/d"), reader=reader)
     run.assert_not_called()
@@ -98,7 +98,7 @@ def test_sync_abort_stops_loop(watch_dir, make_image_factory, mocker):
     make_image_factory("a.png")
     make_image_factory("b.png")
     mocker.patch.object(SCPTransport, "list_remote", return_value={"a.png", "b.png"})
-    run = mocker.patch("imgwatcher.sync.subprocess.run", return_value=_ok())
+    run = mocker.patch("imgwatcher.transport._run", return_value=_ok())
     reader = ScriptedReader(["a"])
     sync.run(watch_dir, SCPTransport(host="h", dest_dir="/d"), reader=reader)
     run.assert_not_called()
@@ -109,7 +109,7 @@ def test_sync_batches_exists_check(watch_dir, make_image_factory, mocker):
     make_image_factory("b.png")
     make_image_factory("c.png")
     list_remote = mocker.patch.object(SCPTransport, "list_remote", return_value=set())
-    mocker.patch("imgwatcher.sync.subprocess.run", return_value=_ok())
+    mocker.patch("imgwatcher.transport._run", return_value=_ok())
     sync.run(watch_dir, SCPTransport(host="h", dest_dir="/d"))
     assert list_remote.call_count == 1
 

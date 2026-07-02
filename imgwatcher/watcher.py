@@ -68,7 +68,7 @@ def run_watchdog(processor: ImageProcessor) -> None:
         pass
     finally:
         observer.stop()
-        observer.join()
+        observer.join(timeout=5)  # bounded so Ctrl+C exits even if a thread is wedged
         display.goodbye()
 
 
